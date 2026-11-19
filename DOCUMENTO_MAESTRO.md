@@ -515,6 +515,27 @@ ticket, con qué prioridad entra, en manos de quién y por qué se ajustó.
   cliente en cada vuelta del ciclo. Ese filtro sólo puede fallar para un lado: si no reconoce la palabra,
   el ticket sigue como estaba. Nunca cierra de más. Con una solución esperando aprobación no corre: lo
   que el cliente escriba ahí es la respuesta a esa solución.
+- **El cliente contesta que ya funciona**: el técnico resuelve y en el mismo comentario le pregunta algo
+  («ya debería poder acceder; ¿nos confirma su correo?»), el ticket queda en espera y el cliente contesta
+  «es su correo, ya está funcionando». Eso es la confirmación del cierre: el ticket **se cierra** y el
+  técnico que lo trabajó **se queda con él** (#864). Antes sólo se miraba *que* había respondido: volvía a
+  En curso y a las dos horas le reclamaba al técnico que nadie le contestaba. Mismos cuidados que la baja
+  —filtro de texto barato, decide la IA, ante la duda no cierra— y dos más: tiene que haber trabajado un
+  técnico antes, y si además **pregunta o pide otra cosa** no se cierra, porque hay algo que contestarle.
+- **Lo que escribe ITH va a la derecha**: GLPI decide de qué lado de la línea de tiempo va cada comentario
+  cuando se crea, y lo guarda: a la derecha sólo si el autor está **asignado** en ese momento. El equipo
+  es observador de los tickets a propósito —si Laura o Lisandro no están, otro toma el caso—, así que lo
+  que comentaba alguien sin estar asignado quedaba del lado del cliente (#865). En cada vuelta ITHOS pasa
+  a la derecha los comentarios del equipo que quedaron a la izquierda, sin notificar a nadie
+  (`_disablenotif`). El 19-nov se corrigieron así los 52 que había.
+- **Correo al cliente**: lo que ITHOS le deja en el ticket al resolverse —el pedido de confirmación— y cada
+  recordatorio diario —de confirmación o de un dato pendiente— le llega también por **correo** al que
+  **abrió** el ticket (el email de su perfil), con **copia a soporte@**, desde `ithos@intellihelp.tech`.
+  Lleva lo que escribió el técnico y un botón al ticket. Es **sólo un aviso**: pide no responderlo y
+  contestar o confirmar en el ticket, que es donde ITHOS lo lee y cierra el caso. Antes de escribirle se vuelve a mirar el ticket:
+  si **ya contestó**, o el ticket no está Resuelto o En espera, **no sale nada**. Se activa con el bloque
+  `correo` de la config (la contraseña de aplicación va cifrada); con `solo_a` todo va a una sola dirección,
+  para probar los textos.
 - **Posponer**: "dejalo en espera hasta el lunes 10:00" agenda la reactivación y el ticket vuelve a En curso
   solo en ese momento. Un ticket pospuesto **no recibe recordatorios ni escaladas**.
 - **Resuelto → confirmación**: cuando el técnico resuelve (o lo marca resuelto a mano), ITHOS le pide al

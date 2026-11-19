@@ -90,6 +90,21 @@ _RE_CANCELA = re.compile(
     r"d(?:ar|en|amos|oy)\s+de\s+baja|ya\s+no\s+(?:lo\s+)?(?:necesit|hace\s+falta)\w*|"
     r"no\s+va\s+m[aá]s|omitir|ignorar\s+este\s+ticket)\b", re.IGNORECASE)
 
+# Lado del comentario en la línea de tiempo de GLPI (CommonITILObject::TIMELINE_RIGHT).
+_DERECHA = 4
+
+# Palabras que pueden estar diciendo "ya funciona" (#864). Mismo papel que `_RE_CANCELA`: no deciden,
+# sólo evitan gastar una llamada de IA por cada comentario. Quien decide es `triage.cliente_confirma`.
+_RE_FUNCIONA = re.compile(
+    r"\b(funcion\w*|anda\w*|resuel\w*|soluciona\w*|listo|perfecto|excelente|joya|genial|"
+    r"correcto|todo\s+(?:ok|bien)|ya\s+(?:pud\w*|pued\w*|ingres\w*|entr\w*|acced\w*|fich\w*|"
+    r"est[aá]\w*|qued\w*))\b", re.IGNORECASE)
+
+# Si además de decir que funciona PREGUNTA o PIDE otra cosa, no se cierra: hay algo que contestarle.
+_RE_PIDE_MAS = re.compile(
+    r"\?|\b(pero|aunque|adem[aá]s|aparte|tambi[eé]n\s+(?:necesit|quer|pod|habr)\w*|"
+    r"otra\s+(?:cosa|consulta|duda)|necesit\w*|sigue|todav[ií]a\s+no)\b", re.IGNORECASE)
+
 
 def _es_pedido_al_cliente(f, tecs=None):
     """True si el followup `f` registra que el ticket quedó esperando una respuesta DEL CLIENTE.
@@ -482,6 +497,17 @@ def gestionar_ciclo(cliente, triage, entidad, estado):
         nuevos = [f for f in fu if int(f["id"]) > base
                   and int(f.get("users_id") or 0) not in tecs]
 
+        # LO QUE ESCRIBE ITH VA A LA DERECHA, como ITHOS. GLPI decide el lado al CREAR el comentario
+        # y lo guarda: queda a la derecha sólo si el autor está ASIGNADO en ese momento. El equipo
+        # está de OBSERVADOR en los tickets a propósito (si Laura o Lisandro no están, otro toma el
+        # caso), así que el que comenta un ticket que no tiene asignado quedaba a la IZQUIERDA, del
+        # lado del cliente — y como se guarda, no se acomoda aunque después se lo asigne (#865).
+        izq = [int(f["id"]) for f in fu if int(f.get("users_id") or 0) in tecs
+               and int(f.get("timeline_position") or _DERECHA) != _DERECHA
+               and int(f["id"]) not in st.setdefault("derecha_fallida", [])]
+        if izq:
+            st["derecha_fallida"] += [i for i in izq if not triage.a_la_derecha(i)]
+
         # ¿Un TÉCNICO HUMANO resolvió el ticket con un comentario? -> marcarlo Resuelto y pedirle
         # confirmación al cliente (mismo flujo que si lo pasaran a 'Resuelto' a mano). Solo en
         # tickets abiertos (no resueltos/cerrados) y una sola vez por comentario nuevo del técnico.
@@ -648,6 +674,55 @@ def gestionar_ciclo(cliente, triage, entidad, estado):
                                  f"_{dicho[:300]}_\nCerrado.")
                     estado.pop(tid, None)
                     continue
+
+        # ================= ¿EL CLIENTE YA DICE QUE FUNCIONA? =================
+        # El técnico resuelve y en el MISMO comentario le pide algo al cliente («ya debería poder
+        # acceder; ¿nos confirma su correo?»). El ciclo lo deja En espera —la pelota es del
+        # cliente— y cuando el cliente contesta «es su correo, ya está funcionando», sólo veía QUE
+        # respondió: lo pasaba a En curso y a las dos horas le reclamaba al técnico que nadie le
+        # contestaba. Un ticket terminado, abierto y con el SLA corriendo (#864, y varios más).
+        # Si lo que contesta es que YA FUNCIONA, eso es la confirmación del cierre: se cierra, y el
+        # técnico que lo trabajó se queda con el ticket (el reporte se lo cuenta a él).
+        #
+        # Mismos cuidados que la baja: filtro de texto barato antes de la IA, la IA decide y ante
+        # la duda no cierra. Y dos más, propios de este caso:
+        #  · Tiene que haber trabajado un TÉCNICO antes: «ya funciona» sin que nadie haya hecho
+        #    nada es otra cosa y lo mira una persona.
+        #  · Si además PREGUNTA o PIDE OTRA COSA («funciona, pero ¿pueden también…?») no se cierra:
+        #    hay algo que contestarle.
+        # La respuesta se busca después del último comentario de un técnico PERSONA o de un mensaje
+        # PÚBLICO de ITHOS: las notas internas de ITHOS (p. ej. el aviso de «nadie le contestó»)
+        # no le contestan nada al cliente y no pueden esconder lo que dijo.
+        if status in (1, 2, 4) and not espera_conf:
+            ult_tec = max((int(f.get("id") or 0) for f in fu
+                           if int(f.get("users_id") or 0) in humanos), default=0)
+            base_resp = max([ult_tec] + [int(f.get("id") or 0) for f in fu
+                                         if int(f.get("users_id") or 0) in tecs
+                                         and not int(f.get("is_private") or 0)])
+            resp = [f for f in fu if int(f.get("id") or 0) > base_resp
+                    and int(f.get("users_id") or 0) not in tecs]
+            if ult_tec and resp:
+                id_cli = int(resp[-1].get("id") or 0)
+                dicho = " ".join(_texto_plano(f.get("content")) for f in resp)
+                if (int(st.get("funciona_vista", 0)) != id_cli and _RE_FUNCIONA.search(dicho)
+                        and not _RE_PIDE_MAS.search(dicho)):
+                    funciona = triage.cliente_confirma(dicho)
+                    if funciona is None:
+                        continue              # la IA no está: se reintenta en la próxima vuelta
+                    st["funciona_vista"] = id_cli
+                    if funciona:
+                        quien = _nombre_usuario(cliente, resp[-1].get("users_id"), cfg)
+                        resolvio = next(int(f.get("users_id") or 0) for f in reversed(fu)
+                                        if int(f.get("id") or 0) == ult_tec)
+                        triage.dejar_solo_al_que_resolvio(t["id"], resolvio)
+                        if triage.cerrar(t["id"]):
+                            anunciar(t["id"],
+                                     f"El cliente {quien} confirmó que el ticket número {t['id']} "
+                                     "ya funciona. Ticket cerrado.",
+                                     f"✅ *Ticket #{t['id']}* — {quien} confirmó que ya funciona:\n"
+                                     f"_{dicho[:300]}_\nCerrado.")
+                        estado.pop(tid, None)
+                        continue
 
         if status == 4:                       # EN ESPERA de un DATO o de coordinar algo
             # (la espera de la CONFIRMACIÓN se resolvió más arriba, sin mirar el estado)

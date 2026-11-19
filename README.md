@@ -424,6 +424,23 @@ solucionó» es confirmar, no cancelar. Antes pasa un **filtro de texto barato**
 llamada de IA por cada comentario de cada cliente en cada vuelta; ese filtro sólo puede fallar para un
 lado —si no reconoce la palabra, el ticket sigue como estaba—, así que nunca cierra de más.
 
+Si **el cliente contesta que ya funciona** a algo que le preguntó el técnico («es su correo, ya está
+funcionando»), eso es la confirmación del cierre: el ticket **se cierra** y el técnico que lo trabajó
+**se queda con él** (#864). Mismos cuidados que la baja, y dos más: tiene que haber trabajado un técnico
+antes, y si además **pregunta o pide otra cosa** no se cierra.
+
+**Lo que escribe ITH va a la derecha** de la línea de tiempo, como ITHOS. GLPI guarda el lado al crear el
+comentario —a la derecha sólo si el autor está asignado— y el equipo es observador de los tickets a
+propósito, para poder tomar cualquier caso. Lo que quedaba del lado del cliente, ITHOS lo pasa a la
+derecha en cada vuelta, sin notificar a nadie (#865).
+
+**Correo al cliente**: el pedido de confirmación al resolverse y cada recordatorio diario le llegan
+también por **correo** al que **abrió** el ticket (el email de su perfil), con **copia a soporte@**,
+desde `ithos@intellihelp.tech`, con lo que escribió el técnico y un botón al ticket. Es **sólo un
+aviso**: pide no responderlo y contestar en el ticket, que es donde ITHOS lo lee y cierra el caso. Antes de escribirle
+se vuelve a mirar el ticket: si **ya contestó**, o no está Resuelto o En espera, **no sale nada**. Se
+activa con el bloque `correo` de la config; con `solo_a` todo va a una sola dirección, para probar.
+
 Todos los avisos de un ticket —y la alerta de **SLA en riesgo o vencido**, agrupada por técnico— salen por
 el grupo de soporte **mencionando sólo al asignado**, así cada uno ve lo suyo.
 

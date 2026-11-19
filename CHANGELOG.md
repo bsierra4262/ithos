@@ -6,6 +6,31 @@ y el versionado, [SemVer](https://semver.org/lang/es/).
 
 ## [Unreleased]
 
+**19-nov-2026 — Gestor 1.2.2.** Regresión en `tests/probar_ya_funciona_864.py`.
+
+### Fixed
+
+- **El cliente contesta «ya funciona» y el ticket quedaba abierto** (#864): volvía a En curso y a las dos
+  horas ITHOS le reclamaba al técnico que nadie le contestaba. Ahora se cierra y el técnico que lo trabajó
+  se queda con el ticket. Filtro de texto antes de la IA; no cierra si además pregunta o pide otra cosa.
+- **Los comentarios del equipo salían a la izquierda**, del lado del cliente (#865): GLPI guarda el lado al
+  crear el comentario y sólo lo pone a la derecha si el autor está asignado. ITHOS los pasa a la derecha
+  en cada vuelta, sin notificar; se corrigieron los 52 que había.
+- `tests/probar_todo.py` usaba `Registro.total()`, que salió en la auditoría.
+- **Los contenedores corrían en UTC**: el registro del Gestor marcaba 3 horas más que en la oficina, y el
+  código que compara las fechas de GLPI (hora argentina) con «ahora» —alerta de SLA en riesgo, antigüedad
+  del reporte ITIL, fechas de SLA de respaldo— quedaba corrido 3 horas. `TZ=America/Argentina/Buenos_Aires`
+  en `docker-compose.yml`. Test: `tests/probar_zona_contenedor.py`.
+
+### Added
+
+- **Correo al que abrió el ticket, con copia a soporte** (`comun/correo.py`, `textos_ticket.correo_ticket`,
+  `triage._correo`): sale junto con el pedido de confirmación al resolver y con cada recordatorio diario
+  (confirmación o dato pendiente). Antes de escribir se vuelve a mirar el ticket: si el cliente ya
+  contestó, o el ticket no está Resuelto o En espera, no sale nada. Se activa con el bloque `correo` de la
+  config (`clave_app` va cifrada); con `solo_a` todo va a esa dirección (modo prueba). Test:
+  `tests/probar_correo.py`.
+
 **Auditoría del 18-nov-2026 — ITHOS queda como herramienta interna de INTELLIHELP.** Deja de ser un producto
 para vender: hay un Gestor (VPS Hostinger KVM 2) y un agente (PC de la oficina), y todo lo que no era de uso
 interno salió del código. Gestor **1.2.0**. Regresión de los bugs en `tests/probar_auditoria_18nov.py`.

@@ -199,3 +199,71 @@ _NOTA_PEDIR_PROCEDIMIENTO = (
     "Así queda el registro y nos sirve para resolver más rápido los casos futuros.")
 
 
+# ============================== CORREOS AL CLIENTE ==============================
+# Van al que ABRIÓ el ticket (el correo de su perfil), con copia a soporte (ver comun/correo.py).
+# Tres momentos: se resolvió (pedimos que confirme), sigue sin confirmar, y sigue sin mandarnos lo
+# que le pedimos. Se arman acá, junto con lo que ITHOS escribe en el ticket, para que el correo y
+# el ticket digan lo mismo.
+
+# El correo es sólo un AVISO: la respuesta va en el TICKET, que es donde ITHOS la lee y cierra el
+# caso. Lo que se conteste por correo no lo procesa ITHOS (sólo le llega a soporte@, en copia).
+# Redacción (pedido de Brian, 19-nov-2026): formal, breve y sin repetir. El pedido se dice UNA vez,
+# el botón lleva al ticket y el pie sólo aclara que el mensaje es automático.
+_AVISO_NO_RESPONDER = "Mensaje automático: las respuestas a este correo no se procesan."
+_PEDIDO_CONFIRMAR = ("Para cerrar el caso, confirme la solución desde el ticket. Si el "
+                     "inconveniente persiste, indíquelo allí y lo retomaremos.")
+
+
+def correo_ticket(tipo, tid, titulo, nombre="", url="", desde=None, detalle=""):
+    """(asunto, texto, html) del correo. `tipo`: 'resuelto', 'recordar_confirmacion' o
+    'recordar_espera'. `desde`: fecha de la resolución (o del pedido, en la espera).
+    `detalle`: lo que escribió el técnico (la resolución o lo que pidió)."""
+    import html as _h
+    saludo = f"Hola, {nombre}:" if nombre else "Hola:"
+    caso = f"el ticket #{tid} «{titulo}»"
+    fecha = desde.strftime("%d/%m/%Y") if desde else ""
+    det = (detalle or "").strip()
+    if len(det) > 1200:
+        det = det[:1200].rsplit(" ", 1)[0] + "…"
+    if tipo == "resuelto":
+        asunto = f"Ticket #{tid} resuelto · {titulo}"
+        cuerpo = f"Le informamos que {caso} fue resuelto."
+        rotulo, pedido = "Resolución", _PEDIDO_CONFIRMAR
+    elif tipo == "recordar_confirmacion":
+        asunto = f"Ticket #{tid} · Confirmación pendiente · {titulo}"
+        cuerpo = (f"Le recordamos que {caso} fue resuelto"
+                  + (f" el {fecha}" if fecha else "") + " y su confirmación sigue pendiente.")
+        rotulo, pedido = "Resolución", _PEDIDO_CONFIRMAR
+    else:
+        asunto = f"Ticket #{tid} · Respuesta pendiente · {titulo}"
+        cuerpo = (f"Le recordamos que {caso} está a la espera de su respuesta"
+                  + (f" desde el {fecha}" if fecha else "") + " para poder continuar.")
+        rotulo = "Consulta pendiente"
+        pedido = "Puede responder desde el ticket y continuaremos con la gestión."
+    boton_txt = f"Responder ticket #{tid}"
+    texto = "\n\n".join([saludo, cuerpo]
+                        + ([f"{rotulo}:\n{det}"] if det else [])
+                        + [pedido] + ([f"{boton_txt}: {url}"] if url else [])
+                        + ["Saludos cordiales,\nSoporte ITH · INTELLIHELP", _AVISO_NO_RESPONDER])
+    e = _h.escape
+    cita = (f'<p style="margin:20px 0 6px;font-size:12px;letter-spacing:.06em;text-transform:'
+            f'uppercase;color:#6b6478">{e(rotulo)}</p><div style="border-left:3px solid #663399;'
+            f'padding:10px 14px;background:#f6f3fa;color:#161922;white-space:pre-wrap">{e(det)}</div>'
+            if det else "")
+    boton = (f'<p style="margin:24px 0"><a href="{e(url)}" style="background:#663399;color:#fff;'
+             f'text-decoration:none;padding:10px 18px;border-radius:6px;display:inline-block">'
+             f'{e(boton_txt)}</a></p>' if url else "")
+    html = (
+        '<div style="font-family:Saira,Segoe UI,Arial,sans-serif;font-size:15px;line-height:1.55;'
+        'color:#161922;max-width:600px;margin:0 auto;padding:8px">'
+        '<div style="border-bottom:3px solid #663399;padding-bottom:10px;margin-bottom:18px;'
+        'font-weight:600;color:#663399;letter-spacing:.04em">SOPORTE ITH</div>'
+        f'<p>{e(saludo)}</p><p>{e(cuerpo)}</p>{cita}'
+        f'<p style="margin-top:20px">{e(pedido)}</p>{boton}'
+        '<p style="color:#6b6478;font-size:13px;margin-top:28px">Saludos cordiales,<br>Soporte ITH · '
+        'INTELLIHELP</p>'
+        '<p style="color:#6b6478;font-size:12px;border-top:1px solid #e4dff0;padding-top:12px;'
+        f'margin-top:24px">{e(_AVISO_NO_RESPONDER)}</p></div>')
+    return asunto, texto, html
+
+

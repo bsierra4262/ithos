@@ -55,7 +55,7 @@ def ia_disponible():
 
 def t_registro():
     from registro import Registro
-    return f"{Registro(ruta='ITHOS/central/clientes.json').total()} clientes"
+    return f"{len(Registro(ruta='ITHOS/central/clientes.json').todos())} clientes"
 
 
 def t_ia_factory():

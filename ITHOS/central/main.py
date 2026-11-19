@@ -467,6 +467,10 @@ async def arrancar_servicios(conf):
             # él) en los avisos del ticket y en la escalada por falta de respuesta del cliente.
             if conf.get("tecnicos"):
                 gl["tecnicos"] = conf["tecnicos"]
+            # CORREO al que abrió el ticket, con copia a soporte (comun/correo.py). Sin este bloque
+            # no se manda ningún correo; con `solo_a` va todo a esa dirección (modo prueba).
+            if conf.get("correo"):
+                gl["correo"] = conf["correo"]
             tri = T.Triage(gl, ia, gestor=gestor)
         tarea = asyncio.create_task(
             integrador_glpi.vigilar(gl, enviar, triage=tri, wa=wa,

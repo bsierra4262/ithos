@@ -14,9 +14,10 @@ Lo que pasa DESPUÉS del triage vive en `ciclo.py`; los textos y sus marcadores,
 Los mapeos de categorías y SLA son los de SRT/ITH; en el producto se configuran por cliente.
 """
 
-import os
-import sys
 import logging
+import os
+import re
+import sys
 
 _AQUI = os.path.dirname(os.path.abspath(__file__))
 for _p in (os.path.join(_AQUI, ".."), _AQUI):   # ITHOS/ y ITHOS/central/
@@ -520,6 +521,26 @@ class Triage:
         finally:
             self.cli.cerrar()
 
+    def a_la_derecha(self, followup_id):
+        """Pasa un comentario del equipo al lado DERECHO de la línea de tiempo (el de soporte).
+
+        GLPI guarda el lado al crear el comentario según el rol del autor EN ESE MOMENTO: a la
+        derecha sólo si está asignado. El equipo es observador de los tickets para poder tomar
+        cualquier caso, y lo que comentaba sin estar asignado quedaba del lado del cliente.
+        Sin notificación (`_disablenotif`): es un retoque de presentación y el cliente no tiene
+        por qué recibir un correo por eso. Devuelve True si GLPI lo aceptó."""
+        try:
+            self.cli.abrir()
+            self.cli.request(f"/ITILFollowup/{int(followup_id)}", "PUT", {"input": {
+                "id": int(followup_id), "timeline_position": 4, "_disablenotif": True}})
+            return True
+        except Exception as e:  # noqa: BLE001
+            log.warning("Triage: no pude pasar a la derecha el comentario %s: %s",
+                        followup_id, str(e)[:120])
+            return False
+        finally:
+            self.cli.cerrar()
+
     def a_confirmacion_del_cliente(self, tid, autor=None):
         """El técnico resolvió: el ticket pasa a RESUELTO y se le pide al cliente que confirme.
 
@@ -615,6 +636,65 @@ class Triage:
         finally:
             self.cli.cerrar()
 
+    def _correo(self, tid, tipo):
+        """Manda por CORREO lo mismo que ITHOS acaba de dejar en el ticket: al que lo ABRIÓ (el
+        correo de su perfil) con copia a soporte (ver comun/correo.py). `tipo`: 'resuelto',
+        'recordar_confirmacion' o 'recordar_espera'. NO FATAL: devuelve True si salió.
+
+        EL RESGUARDO QUE IMPORTA: sólo se manda si el cliente NO escribió nada después de lo último
+        que le pedimos. Un correo de «¿quedó solucionado?» a alguien que ya contestó «ya funciona»
+        es justo lo que no puede pasar. El ciclo ya llega acá sólo cuando no hay respuesta, pero se
+        vuelve a comprobar contra el ticket mismo, que es la verdad, antes de escribirle a nadie.
+        Y sólo tickets RESUELTOS o EN ESPERA: un cerrado no recibe nada."""
+        from comun import correo as CO
+        cfg = (getattr(self, "cfg_glpi", None) or {}).get("correo") or {}
+        if not CO.configurado(cfg):
+            return False
+        import ciclo as CI                        # acá adentro: ciclo importa este módulo
+        from textos_ticket import correo_ticket
+        try:
+            self.cli.abrir()
+            t = self.cli.request(f"/Ticket/{tid}") or {}
+            if int(t.get("status") or 0) not in (4, 5):
+                return False
+            fu = G.followups(self.cli, tid)
+            equipo = ids_tecnicos(self.cfg_glpi)
+            humanos = ids_humanos(self.cfg_glpi)
+            tec = [f for f in fu if int(f.get("users_id") or 0) in humanos
+                   and not int(f.get("is_private") or 0)]
+            pedidos = [f for f in fu if int(f.get("users_id") or 0) in equipo
+                       and not int(f.get("is_private") or 0)]
+            ult = max([int(f["id"]) for f in pedidos] + [0])
+            if any(int(f["id"]) > ult and int(f.get("users_id") or 0) not in equipo for f in fu):
+                log.info("Correo #%s (%s): el cliente ya respondió; no se manda.", tid, tipo)
+                return False
+            uid = int(t.get("users_id_recipient") or 0)
+            u = self.cli.request(f"/User/{uid}") or {} if uid else {}
+            mails = (self.cli.request(f"/User/{uid}/UserEmail") or []) if uid else []
+            mail = next((m.get("email") for m in mails if int(m.get("is_default") or 0)),
+                        mails[0].get("email") if mails else "")
+            if tipo == "recordar_espera":
+                ult_cli = max([int(f["id"]) for f in fu
+                               if int(f.get("users_id") or 0) not in equipo] + [0])
+                pedido = next((f for f in pedidos if int(f["id"]) > ult_cli), None)
+                desde = CI._parse_fecha((pedido or {}).get("date_creation"))
+            else:
+                desde = CI._parse_fecha(t.get("solvedate"))
+            base = re.sub(r"/apirest\.php.*$", "", str(self.cfg_glpi.get("glpi_url", "")).rstrip("/"))
+            asunto, texto, html = correo_ticket(
+                tipo, tid, t.get("name", ""), (u.get("firstname") or "").strip(),
+                f"{base}/front/ticket.form.php?id={tid}" if base else "", desde,
+                CI._texto_plano(tec[-1].get("content")) if tec else "")
+        except Exception as e:  # noqa: BLE001
+            log.warning("Correo #%s (%s): no pude armarlo: %s", tid, tipo, str(e)[:120])
+            return False
+        finally:
+            self.cli.cerrar()
+        ok = CO.enviar(cfg, mail, asunto, texto, html)
+        if ok:
+            log.info("Correo #%s (%s) enviado a %s.", tid, tipo, cfg.get("solo_a") or mail)
+        return ok
+
     def recordar_espera(self, tid, motivo="confirmacion"):
         """El ticket está EN ESPERA porque el CLIENTE tiene que responder algo para que podamos
         AVANZAR: un DATO que le pedimos (motivo='datos') o una CONFIRMACIÓN/coordinación
@@ -623,11 +703,14 @@ class Triage:
         eso. Mantiene el ticket EN ESPERA (SLA pausado)."""
         try:
             self.cli.abrir()
-            return self._followup(tid, _texto_recordatorio_espera(motivo))
+            ok = self._followup(tid, _texto_recordatorio_espera(motivo))
         except Exception:  # noqa: BLE001
             return False
         finally:
             self.cli.cerrar()
+        if ok:                                 # lo mismo, por correo (si está configurado)
+            self._correo(tid, "recordar_espera")
+        return ok
 
     def avisar_tecnico_sin_respuesta(self, tid, dias, motivo="confirmacion"):
         """Pasaron `dias` HÁBILES y el cliente nunca contestó lo que le pedimos: se le avisa al
@@ -639,7 +722,7 @@ class Triage:
         """Ticket resuelto: ITHOS pide al cliente que confirme antes de cerrar."""
         try:
             self.cli.abrir()
-            return self._followup(
+            ok = self._followup(
                 tid, "Le informamos que su solicitud fue resuelta. Por favor, confírmenos si ya "
                      "puede fichar con normalidad para cerrar el ticket; si el inconveniente "
                      "persiste, respóndanos y lo reabrimos de inmediato. Saludos, Soporte ITH.")
@@ -647,6 +730,9 @@ class Triage:
             return False
         finally:
             self.cli.cerrar()
+        if ok:                                 # lo mismo, por correo (si está configurado)
+            self._correo(tid, "resuelto")
+        return ok
 
     def recordar_confirmacion(self, tid):
         """Ticket RESUELTO y el cliente aún no respondió: recordatorio (una vez por día) para que
@@ -654,7 +740,7 @@ class Triage:
         de los recordatorios falsos de 'EN ESPERA de datos' que no se envían."""
         try:
             self.cli.abrir()
-            return self._followup(
+            ok = self._followup(
                 tid, "Le recordamos que su ticket figura como resuelto. Por favor confírmenos si "
                      "ya puede fichar con normalidad para cerrarlo; si el inconveniente continúa, "
                      "respóndanos y lo reabrimos. Soporte ITH.")
@@ -662,6 +748,9 @@ class Triage:
             return False
         finally:
             self.cli.cerrar()
+        if ok:                                 # lo mismo, por correo (si está configurado)
+            self._correo(tid, "recordar_confirmacion")
+        return ok
 
     def cerrar(self, tid):
         try:

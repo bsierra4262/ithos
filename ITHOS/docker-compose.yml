@@ -17,6 +17,10 @@ services:
     environment:
       - ITHOS_CLIENTES=/app/clientes.json
       - ITHOS_DATA=/data
+      # Hora de ARGENTINA, no UTC: GLPI guarda sus fechas en hora local y el código que compara
+      # contra "ahora" (SLA en riesgo, antigüedad del reporte) quedaba corrido 3 horas. También
+      # deja el registro del Gestor en la hora que se lee en la oficina.
+      - TZ=America/Argentina/Buenos_Aires
     env_file:
       - .env                      # ITHOS_ADMIN_USER / ITHOS_ADMIN_TOKEN
     restart: unless-stopped
@@ -37,6 +41,7 @@ services:
     environment:
       - ITHOS_CENTRAL_URL=http://central:8080     # el panel consulta el estado al central (red interna)
       - ITHOS_DATA=/data
+      - TZ=America/Argentina/Buenos_Aires         # misma hora que el Gestor
     env_file:
       - .env                      # MISMO ITHOS_ADMIN_USER/TOKEN que el central (login del panel)
     depends_on:
