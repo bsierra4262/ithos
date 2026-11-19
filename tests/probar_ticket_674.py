@@ -319,7 +319,7 @@ ok(CI._es_pedido_al_cliente({"users_id": 28, "is_private": 1,
                              "content": "una nota interna cualquiera"}, {28, 7}) is False,
    "pero una nota interna cualquiera NO deja el ticket esperando al cliente")
 
-ESTADO_SOL_ = {"aceptada": 1, "pendiente": 2, "rechazada": 3}
+ESTADO_SOL_ = {"aceptada": 3, "pendiente": 2, "rechazada": 4}   # GLPI real (#799)
 
 
 class _ClienteSol_:
@@ -449,7 +449,7 @@ print("\n=== 10 · El cliente contesta con los BOTONES, no sólo escribiendo ===
 # En GLPI el solicitante aprueba o rechaza LA SOLUCIÓN apretando un botón. Si sólo miráramos los
 # comentarios, un cliente que aprieta "Rechazar" y no escribe nada quedaría esperando para siempre:
 # la solución figura rechazada y el ticket seguiría en Resuelto sin que el equipo se entere.
-ESTADO_SOL = {"aceptada": 1, "pendiente": 2, "rechazada": 3}
+ESTADO_SOL = {"aceptada": 3, "pendiente": 2, "rechazada": 4}   # GLPI real (#799)
 
 
 class _ClienteSol:

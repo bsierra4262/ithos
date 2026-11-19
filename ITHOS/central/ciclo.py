@@ -93,6 +93,13 @@ _RE_CANCELA = re.compile(
 # Lado del comentario en la línea de tiempo de GLPI (CommonITILObject::TIMELINE_RIGHT).
 _DERECHA = 4
 
+# Estado de una SOLUCIÓN en GLPI (CommonITILValidation): lo que hizo el cliente con ella.
+_SOL_ESPERANDO, _SOL_APROBADA, _SOL_RECHAZADA = 2, 3, 4
+
+# Lo que GLPI escribe SOLO en el ticket cuando el cliente aprieta Aprobar / Rechazar. No es algo que
+# haya que interpretar: es el botón. Se reconoce sin preguntarle a la IA.
+_RE_BOTON_APROBAR = re.compile(r"^\s*(soluci[oó]n\s+aprobada|solution\s+approved)\s*\.?\s*$", re.I)
+
 # Palabras que pueden estar diciendo "ya funciona" (#864). Mismo papel que `_RE_CANCELA`: no deciden,
 # sólo evitan gastar una llamada de IA por cada comentario. Quien decide es `triage.cliente_confirma`.
 _RE_FUNCIONA = re.compile(
@@ -348,7 +355,12 @@ def _solucion_resuelta(sol):
     if not sol:
         return None
     ultima = sorted(sol, key=lambda s: int(s.get("id") or 0))[-1]
-    return {1: "aceptada", 3: "rechazada"}.get(int(ultima.get("status") or 0))
+    # Estados de GLPI (CommonITILValidation): 1 sin aprobación, 2 ESPERANDO, 3 APROBADA,
+    # 4 RECHAZADA. Estuvo corrido —el 3 se leía como «rechazada»— y cada vez que un cliente apretaba
+    # APROBAR, ITHOS le pedía la evidencia de que seguía fallando y reabría el ticket que GLPI
+    # acababa de cerrar (#799 y #812, 19-nov-2026).
+    return {_SOL_APROBADA: "aceptada", _SOL_RECHAZADA: "rechazada"}.get(
+        int(ultima.get("status") or 0))
 
 
 def _espera_confirmacion(sol):
@@ -360,7 +372,7 @@ def _espera_confirmacion(sol):
     if not sol:
         return False
     ultima = sorted(sol, key=lambda s: int(s.get("id") or 0))[-1]
-    return int(ultima.get("status") or 0) == 2          # 2 = pendiente del cliente
+    return int(ultima.get("status") or 0) == _SOL_ESPERANDO
 
 
 def _texto_resolucion(sol, fu, humanos=None):
@@ -597,7 +609,7 @@ def gestionar_ciclo(cliente, triage, entidad, estado):
             if conf is None and respuesta:
                 autor = _nombre_usuario(cliente, respuesta.get("users_id"), cfg)
                 dijo = _texto_plano(respuesta.get("content"))
-                conf = triage.cliente_confirma(dijo)
+                conf = True if _RE_BOTON_APROBAR.match(dijo) else triage.cliente_confirma(dijo)
                 if conf is None:
                     continue                   # la IA no está: se reintenta en el próximo ciclo
             if conf is True:

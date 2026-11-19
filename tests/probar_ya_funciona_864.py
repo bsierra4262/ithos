@@ -200,6 +200,16 @@ TRI_SRC = open(os.path.join(APP, "central", "triage.py"), encoding="utf-8").read
 der = TRI_SRC[TRI_SRC.index("def a_la_derecha"):TRI_SRC.index("def a_confirmacion_del_cliente")]
 ok('"_disablenotif": True' in der, "sin mandarle un correo al cliente por el retoque")
 
+print("\n=== 7 · «Solución aprobada» es el botón Aprobar: cierra sin preguntarle a la IA (#799, #812) ===")
+ok(bool(CI._RE_BOTON_APROBAR.match("Solución aprobada")) and bool(CI._RE_BOTON_APROBAR.match("Solucion aprobada.")),
+   "se reconoce el texto que GLPI escribe al aprobar")
+ok(not CI._RE_BOTON_APROBAR.match("Solución aprobada pero sigue sin fichar"),
+   "sólo el texto exacto: si agrega algo, decide la IA")
+ok(CI._solucion_resuelta([{"id": 1, "status": 3}]) == "aceptada"
+   and CI._solucion_resuelta([{"id": 1, "status": 4}]) == "rechazada"
+   and CI._solucion_resuelta([{"id": 1, "status": 2}]) is None,
+   "estados de GLPI: 3 aprobada, 4 rechazada, 2 esperando (estaba corrido)")
+
 print()
 if FALLAS:
     print(f"FALLARON {len(FALLAS)}")

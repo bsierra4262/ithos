@@ -16,6 +16,12 @@ y el versionado, [SemVer](https://semver.org/lang/es/).
 - **Los comentarios del equipo salían a la izquierda**, del lado del cliente (#865): GLPI guarda el lado al
   crear el comentario y sólo lo pone a la derecha si el autor está asignado. ITHOS los pasa a la derecha
   en cada vuelta, sin notificar; se corrigieron los 52 que había.
+- **Aprobar la solución se leía como rechazo** (#799, #812): los estados de una solución en GLPI son 2
+  esperando, 3 aprobada y 4 rechazada, y el ciclo leía el 3 como «rechazada». El cliente apretaba Aprobar,
+  GLPI cerraba el ticket, e ITHOS le pedía la evidencia de que seguía fallando y lo reabría. Además, el
+  texto «Solución aprobada» que GLPI escribe al aprobar se toma como confirmación sin consultar a la IA.
+  Los dos tickets afectados se cerraron con la solución aprobada. Los tests de `probar_ticket_674.py`
+  tenían el mismo error copiado.
 - `tests/probar_todo.py` usaba `Registro.total()`, que salió en la auditoría.
 - **Los contenedores corrían en UTC**: el registro del Gestor marcaba 3 horas más que en la oficina, y el
   código que compara las fechas de GLPI (hora argentina) con «ahora» —alerta de SLA en riesgo, antigüedad
