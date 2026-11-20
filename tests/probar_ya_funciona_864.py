@@ -210,6 +210,51 @@ ok(CI._solucion_resuelta([{"id": 1, "status": 3}]) == "aceptada"
    and CI._solucion_resuelta([{"id": 1, "status": 2}]) is None,
    "estados de GLPI: 3 aprobada, 4 rechazada, 2 esperando (estaba corrido)")
 
+print("\n=== 8 · Aprobó con el botón y GLPI lo cerró solo: igual se avisa en el grupo (#877) ===")
+from datetime import timedelta                      # noqa: E402
+from comun.horario import ahora_local               # noqa: E402
+APROBO = {"id": 30, "users_id": PABLO, "is_private": 0, "content": "Solución aprobada",
+          "date_creation": "2026-11-20 12:14:32"}
+CIERRE_ITHOS = {"id": 31, "users_id": ITHOS, "is_private": 0,
+                "content": "El cliente confirmó la solución. Cerramos el ticket."}
+
+
+class _CliCerrado(_Cli):
+    def __init__(self, fu, hace_min):
+        super().__init__(fu, 6)
+        self.cierre = (ahora_local(CFG) - timedelta(minutes=hace_min)).strftime("%Y-%m-%d %H:%M:%S")
+
+    def tickets_recientes(self, n):
+        return [{"id": 877, "status": 6, "entities_id": 0, "closedate": self.cierre,
+                 "name": "Legajo 14616"}]
+
+    def request(self, path, method=None, data=None):
+        if path.startswith("/Ticket/877/ITILFollowup"):
+            return self.fu
+        return super().request(path, method, data)
+
+
+def correr_cerrado(fu, hace_min, est):
+    orig = CI.G.de_entidad
+    CI.G.de_entidad = lambda tks, ent: tks
+    try:
+        return CI.gestionar_ciclo(_CliCerrado(fu, hace_min), _Tri(), 0, est)
+    finally:
+        CI.G.de_entidad = orig
+
+
+est = {}
+an = correr_cerrado([TECNICA, APROBO], 3, est)
+ok(any("aprobó la solución" in a["texto"] and "877" in a["wa"] for a in an),
+   "el cliente aprobó y GLPI lo cerró: se avisa en el grupo")
+ok(not correr_cerrado([TECNICA, APROBO], 3, est), "una sola vez, no en cada vuelta")
+ok(not correr_cerrado([TECNICA, APROBO], 90, {}),
+   "un cierre viejo no se anuncia (tras un reinicio no repite aprobaciones de antes)")
+ok(not correr_cerrado([TECNICA, APROBO, CIERRE_ITHOS], 3, {}),
+   "si lo cerró ITHOS, ya avisó por su lado y no se repite")
+ok(not correr_cerrado([TECNICA, dict(APROBO, content="Gracias")], 3, {}),
+   "un cierre que no vino del botón Aprobar no se anuncia como aprobación")
+
 print()
 if FALLAS:
     print(f"FALLARON {len(FALLAS)}")

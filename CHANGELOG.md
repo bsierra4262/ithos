@@ -24,6 +24,9 @@ y el versionado, [SemVer](https://semver.org/lang/es/).
   tenían el mismo error copiado.
 - **El correo de «resuelto» no salía** (#877): leía el perfil del solicitante con el usuario de ITHOS, que
   no tiene permiso sobre `/User` (403). Ahora lo lee con el token de lectura, como el saludo.
+- **La aprobación con el botón no se avisaba en el grupo** (#877): sin solución cargada, el botón Aprobar
+  hace que GLPI cierre el ticket solo, y el ciclo no mira los cerrados. Ahora, si un ticket se cerró hace
+  menos de 30 minutos con el «Solución aprobada» del cliente, se avisa una vez en el grupo de soporte.
 - `tests/probar_todo.py` usaba `Registro.total()`, que salió en la auditoría.
 - **Los contenedores corrían en UTC**: el registro del Gestor marcaba 3 horas más que en la oficina, y el
   código que compara las fechas de GLPI (hora argentina) con «ahora» —alerta de SLA en riesgo, antigüedad

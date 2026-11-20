@@ -23,7 +23,7 @@ import os
 import re
 import sys
 import logging
-from datetime import datetime
+from datetime import datetime, timedelta
 
 _AQUI = os.path.dirname(os.path.abspath(__file__))
 for _p in (os.path.join(_AQUI, ".."), _AQUI):   # ITHOS/ y ITHOS/central/
@@ -92,6 +92,10 @@ _RE_CANCELA = re.compile(
 
 # Lado del comentario en la línea de tiempo de GLPI (CommonITILObject::TIMELINE_RIGHT).
 _DERECHA = 4
+
+# Cuánto hacia atrás se mira un cierre hecho por el botón Aprobar para avisarlo en el grupo. Corto a
+# propósito: el ciclo pasa cada minuto, y así un reinicio no vuelve a anunciar aprobaciones viejas.
+_VENTANA_APROBADO = timedelta(minutes=30)
 
 # Estado de una SOLUCIÓN en GLPI (CommonITILValidation): lo que hizo el cliente con ella.
 _SOL_ESPERANDO, _SOL_APROBADA, _SOL_RECHAZADA = 2, 3, 4
@@ -482,6 +486,40 @@ def gestionar_ciclo(cliente, triage, entidad, estado):
             wa = f"{wa}\n👤 Asignado a: {', '.join(nombres)}"
         anuncios.append({"texto": texto, "wa": wa, "tel": tels})
 
+    def _avisar_aprobado_en_glpi(t):
+        """El cliente apretó APROBAR en la mesa de ayuda y GLPI cerró el ticket SOLO.
+
+        Ese cierre no pasa por ITHOS: el ticket ya llega Cerrado y el ciclo no mira los cerrados,
+        así que el grupo nunca se enteraba de que el cliente había confirmado (#877). Se avisa una
+        vez, y sólo si el cierre es RECIENTE (`_VENTANA_APROBADO`): un reinicio del Gestor no vuelve
+        a anunciar las aprobaciones viejas. Si el que cerró fue ITHOS (dejó su línea de cierre
+        después de la aprobación), ya avisó por su lado y no se repite."""
+        avisados = estado.setdefault("__aprobados__", [])
+        if int(t["id"]) in avisados:
+            return
+        cierre = _parse_fecha(t.get("closedate"))
+        if not cierre or not (timedelta(0) <= _ahora_local(cfg) - cierre <= _VENTANA_APROBADO):
+            return
+        try:
+            fu = G.followups(cliente, t["id"])
+        except Exception:  # noqa: BLE001
+            return                              # se reintenta en la próxima vuelta
+        del_cliente = [f for f in fu if int(f.get("users_id") or 0) not in tecs]
+        if not del_cliente or not _RE_BOTON_APROBAR.match(
+                _texto_plano(del_cliente[-1].get("content"))):
+            return
+        aprobo = del_cliente[-1]
+        avisados.append(int(t["id"]))
+        del avisados[:-500]                     # tope: no crece para siempre
+        if any(int(f.get("id") or 0) > int(aprobo.get("id") or 0)
+               and int(f.get("users_id") or 0) in tecs for f in fu):
+            return                              # lo cerró ITHOS y ya lo anunció
+        quien = _nombre_usuario(cliente, aprobo.get("users_id"), cfg)
+        anunciar(t["id"],
+                 f"El cliente {quien} aprobó la solución del ticket número {t['id']}. "
+                 "Ticket cerrado.",
+                 f"✅ *Ticket #{t['id']}* — {quien} aprobó la solución. Cerrado.")
+
     # Con MUCHOS tickets a revisar (abiertos + resueltos), traer TODOS los followups en UNA lectura
     # masiva evita el N+1 (una request por ticket). Con pocos (caso común) el modo por-ticket ya es
     # instantáneo. Si la lectura masiva falla, fu_map=None y se cae al modo por-ticket (mismo dato).
@@ -493,6 +531,8 @@ def gestionar_ciclo(cliente, triage, entidad, estado):
         status = int(t.get("status", 1))
         if status not in (1, 2, 4, 5):        # abiertos + resuelto (los cerrados no se tocan)
             estado.pop(tid, None)
+            if status == 6:
+                _avisar_aprobado_en_glpi(t)
             continue
         if fu_map is not None:
             fu = fu_map.get(int(t["id"]), [])

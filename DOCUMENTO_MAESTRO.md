@@ -542,7 +542,10 @@ ticket, con qué prioridad entra, en manos de quién y por qué se ajustó.
   cliente que confirme y le recuerda una vez por día hábil. **Nunca cierra sin confirmación real**: si el
   cliente dice que sigue el problema, **le pide la evidencia** (abajo). La resolución es **el comentario del técnico**, que ya
   está en el ticket: ITHOS no carga ninguna solución encima —copiada, resumida o tal cual, las tres
-  le repetían al cliente lo que ya había leído— y sólo escribe el pedido de confirmación.
+  le repetían al cliente lo que ya había leído— y sólo escribe el pedido de confirmación. Si el cliente
+  aprieta **Aprobar**, GLPI cierra el ticket solo (escribe «Solución aprobada»): ITHOS lo reconoce sin
+  consultar a la IA y **avisa en el grupo de soporte** que el cliente aprobó (#877). En los estados de
+  una solución de GLPI, 3 es aprobada y 4 rechazada (#799, #812: estuvo corrido).
 - **El cliente dice que sigue fallando → se le pide la evidencia**: antes de volver a revisar a ciegas
   algo que el técnico ya dio por resuelto, ITHOS le pide lo concreto —en un ticket de fichaje: **foto o
   video de la terminal con el error, en qué terminal y de qué lado del molinete (entrada o salida), fecha
