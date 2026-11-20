@@ -145,6 +145,28 @@ try:
     mandados.clear()
     ok(sin._correo(865, "resuelto") is False and not mandados, "sin el bloque `correo`, nada")
 
+    # #877: en producción el triage usa el usuario de ITHOS, que NO puede leer /User (403). El
+    # perfil del solicitante se lee con el token de LECTURA.
+    class _CliItHos(_Cli):
+        def request(self, path, method=None, data=None):
+            if path.startswith("/User/"):
+                raise RuntimeError("HTTP Error 403: Forbidden — ERROR_RIGHT_MISSING")
+            return super().request(path, method, data)
+
+    tr877 = tri_con(5, [TEC, PIDE])
+    tr877.cli = _CliItHos(5, [TEC, PIDE])
+    tr877._tok_lect = "token-de-lectura"
+    usados = []
+    G_sesion = TRI.G.sesion
+    TRI.G.sesion = lambda cfg, tok=None: usados.append(tok) or _Cli(5, [TEC, PIDE])
+    try:
+        mandados.clear()
+        ok(tr877._correo(865, "resuelto") is True and mandados
+           and mandados[0][0] == "FMonaco@srt.gob.ar" and usados == ["token-de-lectura"],
+           "con el usuario de ITHOS sin permiso sobre /User, el perfil se lee con el de lectura (#877)")
+    finally:
+        TRI.G.sesion = G_sesion
+
     print("\n=== 4 · El correo sale sólo si el comentario quedó en el ticket ===")
     tr = tri_con(5, [TEC, PIDE])
     llamados = []

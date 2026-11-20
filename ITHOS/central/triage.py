@@ -669,8 +669,13 @@ class Triage:
                 log.info("Correo #%s (%s): el cliente ya respondió; no se manda.", tid, tipo)
                 return False
             uid = int(t.get("users_id_recipient") or 0)
-            u = self.cli.request(f"/User/{uid}") or {} if uid else {}
-            mails = (self.cli.request(f"/User/{uid}/UserEmail") or []) if uid else []
+            # El PERFIL del solicitante (nombre y correo) se lee con el token de LECTURA: el de
+            # ITHOS no tiene permiso sobre /User y GLPI contesta 403. Pasó en producción (#877): el
+            # ticket se resolvió y el correo no salió.
+            lect = (G.sesion(self.cfg_glpi, getattr(self, "_tok_lect", None))
+                    if getattr(self, "_tok_lect", None) else self.cli)
+            u = (lect.request(f"/User/{uid}") or {}) if uid else {}
+            mails = (lect.request(f"/User/{uid}/UserEmail") or []) if uid else []
             mail = next((m.get("email") for m in mails if int(m.get("is_default") or 0)),
                         mails[0].get("email") if mails else "")
             if tipo == "recordar_espera":

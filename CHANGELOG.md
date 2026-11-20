@@ -22,6 +22,8 @@ y el versionado, [SemVer](https://semver.org/lang/es/).
   texto «Solución aprobada» que GLPI escribe al aprobar se toma como confirmación sin consultar a la IA.
   Los dos tickets afectados se cerraron con la solución aprobada. Los tests de `probar_ticket_674.py`
   tenían el mismo error copiado.
+- **El correo de «resuelto» no salía** (#877): leía el perfil del solicitante con el usuario de ITHOS, que
+  no tiene permiso sobre `/User` (403). Ahora lo lee con el token de lectura, como el saludo.
 - `tests/probar_todo.py` usaba `Registro.total()`, que salió en la auditoría.
 - **Los contenedores corrían en UTC**: el registro del Gestor marcaba 3 horas más que en la oficina, y el
   código que compara las fechas de GLPI (hora argentina) con «ahora» —alerta de SLA en riesgo, antigüedad
