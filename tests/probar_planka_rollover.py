@@ -286,18 +286,28 @@ def nivel2():
             chk("Pendiente de Julio" in _cards_por_board(pk, ago_b).get("haciendo", []),
                 "arrastró la tarea de Julio a Agosto (misma lista)")
             pk.crear_tarjeta(integ._clave_a_id["hecho"], "Terminada en Agosto")   # algo hecho en agosto
+            sem1_ago = roll0.asegurar_mes(2026, 8)["semanas"][1]             # una semana que NO es la última
+            if sem1_ago != ago_b:
+                pk.crear_tarjeta(roll0.asegurar_listas(sem1_ago)["por_hacer"], "Trabada en semana 1")
             integ._asegurar_periodo(datetime(2026, 9, 5, 10, 0))        # Septiembre: cierra Agosto + arrastra
             sep_b = integ.board_id
             chk(sep_b not in (legacy_b, ago_b, None), "en Septiembre cambió a otro board (nuevo mes)")
             # Agosto quedó consolidado en su MENSUAL
-            ago_info = roll0.asegurar_mes(2026, 8)
-            arch = _cards_por_board(pk, ago_info["mensual_board_id"])
+            items_p, inc_p = pk.proyectos()
+            ago_pid = next(str(p["id"]) for p in items_p if p["name"] == "ZZ_TEST_M 2026-08")
+            ago_boards = {b["name"]: str(b["id"]) for b in inc_p.get("boards", []) if str(b.get("projectId")) == ago_pid}
+            chk(list(ago_boards) == ["MENSUAL"],
+                f"al cerrar Agosto quedó SÓLO su MENSUAL (como Julio): {sorted(ago_boards)}")
+            arch = _cards_por_board(pk, ago_boards["MENSUAL"])
             chk("Terminada en Agosto" in arch.get("hecho", []) and "Pendiente de Julio" in arch.get("haciendo", []),
                 "al cerrar Agosto, MENSUAL archivó TODO el mes (hecho + pendiente)")
             # lo pendiente se arrastró a Septiembre; lo hecho NO
             sep = _cards_por_board(pk, sep_b)
             chk("Pendiente de Julio" in sep.get("haciendo", []),
                 "lo pendiente siguió a Septiembre (misma lista)")
+            if sem1_ago != ago_b:
+                chk("Trabada en semana 1" in sep.get("por_hacer", []),
+                    "lo pendiente de una semana anterior (no la última) también pasó a Septiembre")
             chk("Terminada en Agosto" not in sum(sep.values(), []),
                 "lo terminado NO se arrastró a Septiembre (quedó de historial)")
         finally:
