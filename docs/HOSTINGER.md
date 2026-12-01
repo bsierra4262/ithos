@@ -10,7 +10,7 @@
 ## 0) Requisitos
 - [ ] **Dominio / subdominio** (`ithos.intellihelp.tech`).
 - [ ] **VPS KVM** de Hostinger — **KVM 2** (2 vCPU / 8 GB): alcanza para ITHOS y para la IA local (`ollama`, con
-      un tope de 5 GB de memoria). Precios en [INFORME_OPERACIONAL.md](INFORME_OPERACIONAL.md) §4.
+      un tope de 5 GB de memoria). Los precios están en el informe operacional, que es interno.
 - [ ] **SO del VPS: Ubuntu 24.04 LTS**. *Evitá Alpine* (rompe wheels nativas de Python). Debian 12 es
       alternativa válida.
 - [ ] **Clave del Gestor**: `ITHOS_ADMIN_USER` (por defecto `intellihelp`) + `ITHOS_ADMIN_TOKEN` (clave fuerte).

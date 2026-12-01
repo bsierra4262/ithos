@@ -1267,24 +1267,29 @@ try:
                 rotos.append(f"{os.path.basename(m)} -> {dest}")
     redundante = os.path.exists(os.path.join(RAIZ, "RESUMEN_NICOLAS.md"))
     faltantes_ok = os.path.exists(os.path.join(RAIZ, "docs", "FALTANTES.md"))
-    idx = leer(os.path.join(RAIZ, "docs", "INFORME_NICOLAS.md"))
-    dividido = "Parte 1" in idx and "Parte 2" in idx           # 2 partes por prosa (sin link a archivo)
-    # Los informes que ve NICOLÁS (recibe solo ese .md, no el repo) NO deben tener links a otros .md ni
-    # referencias a archivos de código: se leen solos. (requerimiento del usuario)
-    informes_nicolas = ["INFORME_NICOLAS.md", "INFORME_OPERACIONAL.md", "INFORME_COMPENSACION.md"]
+    # Los informes INTERNOS (compensación, Nicolás, operacional) NO van en el repo: es PÚBLICO
+    # (decisión de Brian, le sirve de portfolio) y esos datos son sensibles. Viven en `privado/`, que
+    # sólo existe en la PC de Brian y git ignora. (01-dic-2026)
+    informes = ["INFORME_NICOLAS.md", "INFORME_OPERACIONAL.md", "INFORME_COMPENSACION.md"]
+    en_repo = [f for f in informes if os.path.exists(os.path.join(RAIZ, "docs", f))]
+    # Si están en la PC (privado/), se siguen leyendo solos: sin links a .md ni a código, porque Nicolás
+    # recibe sólo ese .md, no el repo. (requerimiento del usuario)
     sucios = []
-    for f in informes_nicolas:
-        t = leer(os.path.join(RAIZ, "docs", f))
+    for f in informes:
+        ruta = os.path.join(RAIZ, "privado", f)
+        if not os.path.exists(ruta):
+            continue
+        t = leer(ruta)
         if re.search(r"\]\([A-Za-z0-9_./-]+\.md\)", t):
             sucios.append(f + " (link .md)")
         if re.search(r"\]\([A-Za-z0-9_./-]+\.(py|json|spec|bat)\)", t) or \
                 re.search(r"\b(comun|central|agente|build)/", t):
             sucios.append(f + " (ref a código)")
-    if not rotos and not redundante and faltantes_ok and dividido and not sucios:
-        ok("docs al día: sin links .md rotos; informes de Nicolás sin links a .md ni a código (se leen solos); RESUMEN fusionado; 2 partes + FALTANTES")
+    if not rotos and not redundante and faltantes_ok and not en_repo and not sucios:
+        ok("docs al día: sin links .md rotos; informes internos FUERA del repo público; RESUMEN fusionado + FALTANTES")
     else:
-        fail("docs desprolijos/rotos o informes de Nicolás con links/refs indebidos",
-             f"links_rotos={rotos} redundante={redundante} faltantes={faltantes_ok} dividido={dividido} sucios={sucios}")
+        fail("docs desprolijos/rotos o informes internos dentro del repo",
+             f"links_rotos={rotos} redundante={redundante} faltantes={faltantes_ok} en_repo={en_repo} sucios={sucios}")
 except Exception as e:  # noqa: BLE001
     fail("no se pudo verificar la consistencia de los .md", repr(e))
 
