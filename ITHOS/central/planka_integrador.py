@@ -203,6 +203,7 @@ class PlankaIntegrador:
             return                                            # mismo período: nada que hacer
         primera_vez = self._periodo_key is None
         mkey = RO.mes_key(ahora)
+        cerrado = None                                        # (año, mes) consolidado en esta pasada
         if self._mes_legacy and mkey <= self._mes_legacy:
             nuevo = self._board_cfg                           # modo mensual heredado (Julio y anteriores)
         else:
@@ -213,6 +214,7 @@ class PlankaIntegrador:
                     a, m = self._mes_key.split("-")
                     cop = self._roll.copiar_a_mensual(int(a), int(m))
                     self._meses_cerrados.add(self._mes_key)
+                    cerrado = (int(a), int(m))
                     log.info("Planka rollover: cerré %s -> %d tarjeta(s) archivadas en MENSUAL.",
                              self._mes_key, cop)
                 except Exception as e:  # noqa: BLE001
@@ -229,7 +231,11 @@ class PlankaIntegrador:
             self._asegurar_listas()
             if not primera_vez and prev:                      # cambió de semana/mes -> arrastrar lo pendiente
                 try:
-                    mov = self._roll.arrastrar(prev, nuevo)
+                    if cerrado:                               # cambio de MES: todas las semanas -> nueva, y
+                        mov, borr = self._roll.cerrar_semanas(*cerrado, nuevo)   # el mes queda sólo con MENSUAL
+                        log.info("Planka rollover: cerré las semanas de %s (%d borradas).", self._mes_key, borr)
+                    else:
+                        mov = self._roll.arrastrar(prev, nuevo)
                     if mov:
                         log.info("Planka rollover: arrastré %d tarjeta(s) al nuevo período (%s).", mov, skey)
                 except Exception as e:  # noqa: BLE001

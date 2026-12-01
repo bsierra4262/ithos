@@ -8,7 +8,8 @@ De AGOSTO en adelante el tablero del equipo se organiza por SEMANAS DENTRO DEL M
   · un BOARD por semana   -> "Semana 1 · 01–07/08", ... (bloques de 7 días del MES, no cruzan
     de mes) con las 4 listas (Por hacer / Haciendo / En revisión / Esperando / Hecho)
   · un BOARD "MENSUAL"    -> el archivo del mes: al CERRAR el mes se copian ahí TODAS las
-    tarjetas del mes (hechas y pendientes), en su lista final.
+    tarjetas del mes (hechas y pendientes), en su lista final. Después se BORRAN las semanas del
+    mes cerrado: queda sólo su MENSUAL (como Julio) y lo pendiente sigue en la semana nueva.
 
 Al cambiar de semana o de mes se crea lo que falte y se ARRASTRA lo NO terminado (todo lo que
 no esté en "Hecho") al nuevo período, en su MISMA lista; lo terminado queda de historial. Al
@@ -275,6 +276,38 @@ class Rollover:
         for _num, bid in sorted(info["semanas"].items()):
             total += self._copiar_cards(bid, destino, total)
         return total
+
+    def cerrar_semanas(self, anio, mes, board_destino):
+        """Al CERRAR un mes (después de copiar_a_mensual): arrastra a `board_destino` lo NO terminado de
+        TODAS sus semanas (no sólo la última: si un arrastre semanal falló, nada queda trabado atrás) y
+        BORRA los boards semanales, así el mes cerrado queda sólo con su MENSUAL (como Julio).
+        Una semana que conserva algo pendiente (no se pudo mover) NO se borra. No crea nada: busca las
+        semanas que existan. Devuelve (tarjetas_movidas, semanas_borradas)."""
+        self._reindex()
+        pid = self._proj.get(nombre_mes(anio, mes))
+        if not pid:
+            return 0, 0
+        movidas, borradas = 0, 0
+        for s in semanas_del_mes(anio, mes):
+            bid = self._boards.get((pid, s["nombre"]))
+            if not bid or bid == board_destino:
+                continue
+            movidas += self.arrastrar(bid, board_destino)
+            inc = self.pk.board(bid)
+            id2clave = {str(l["id"]): clave_lista(l.get("name")) for l in inc.get("lists", [])}
+            pend = [c for c in inc.get("cards", [])
+                    if id2clave.get(str(c.get("listId"))) not in (None, "hecho")]
+            if pend:
+                log.warning("Planka rollover: '%s' de %s conserva %d pendiente(s); NO la borro.",
+                            s["nombre"], nombre_mes(anio, mes), len(pend))
+                continue
+            try:
+                self.pk.borrar_board(bid)
+                self._boards.pop((pid, s["nombre"]), None)
+                borradas += 1
+            except Exception as e:  # noqa: BLE001
+                log.warning("Planka rollover: no pude borrar '%s': %s", s["nombre"], e)
+        return movidas, borradas
 
     # ------------------------------------------------------------------ cierre de AÑO
     def consolidar_y_cerrar_anio(self, anio):
