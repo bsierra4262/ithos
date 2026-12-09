@@ -531,6 +531,13 @@ ticket, con qué prioridad entra, en manos de quién y por qué se ajustó.
   En curso y a las dos horas le reclamaba al técnico que nadie le contestaba. Mismos cuidados que la baja
   —filtro de texto barato, decide la IA, ante la duda no cierra— y dos más: tiene que haber trabajado un
   técnico antes, y si además **pregunta o pide otra cosa** no se cierra, porque hay algo que contestarle.
+- **El cliente contesta, pero la pelota sigue de su lado**: «informamos a la gente de Meta, estamos
+  esperando la respuesta y solución» (#884). Lo está gestionando él, alguien de su organización o un
+  tercero: el ticket queda (o vuelve a) **En espera**, con una nota interna que lo registra y un aviso en el
+  grupo, y se retoma solo cuando el cliente vuelve a escribir. Antes pasaba a En curso y a las dos horas le
+  reclamaba al técnico que nadie le contestaba. Importa **a quién esperan**: «esperamos que lo den de
+  alta» es esperar a soporte, y ahí la pelota es nuestra. Mismos cuidados: filtro de texto barato, decide
+  la IA y ante la duda no se toca.
 - **Lo que escribe ITH va a la derecha**: GLPI decide de qué lado de la línea de tiempo va cada comentario
   cuando se crea, y lo guarda: a la derecha sólo si el autor está **asignado** en ese momento. El equipo
   es observador de los tickets a propósito —si Laura o Lisandro no están, otro toma el caso—, así que lo

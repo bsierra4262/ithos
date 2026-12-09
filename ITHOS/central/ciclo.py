@@ -39,7 +39,7 @@ from textos_ticket import (_MARCA_CONFIRMACION, _MARCA_RECORDATORIO,       # noq
                            _MARCA_ESPERA_CLIENTE, _MARCA_PROCEDIMIENTO, _MARCA_PEDIDO_TECNICO,
                            _MARCA_RECORDATORIO_ESPERA, _MARCA_ESCALADA_ESPERA,
                            _MARCA_SIN_ATENDER, _DIAS_HABILES_ESCALADA, _HORAS_SIN_ATENDER,
-                           _NOTA_PEDIR_PROCEDIMIENTO, _MARCA_EVIDENCIA)
+                           _NOTA_PEDIR_PROCEDIMIENTO, _MARCA_EVIDENCIA, _MARCA_GESTIONA_CLIENTE)
 
 log = logging.getLogger("ciclo")
 
@@ -96,6 +96,36 @@ _DERECHA = 4
 # Cuánto hacia atrás se mira un cierre hecho por el botón Aprobar para avisarlo en el grupo. Corto a
 # propósito: el ciclo pasa cada minuto, y así un reinicio no vuelve a anunciar aprobaciones viejas.
 _VENTANA_APROBADO = timedelta(minutes=30)
+
+# Palabras que pueden estar diciendo «lo estamos gestionando de nuestro lado» (#884). Mismo papel que
+# `_RE_FUNCIONA`: no deciden, sólo evitan gastar IA. Quien decide es `triage.cliente_gestiona`.
+_RE_GESTIONA = re.compile(
+    r"\b(esperando|aguardando|a\s+la\s+espera|consult\w*|informamos|informé|informe|derivad\w*|"
+    r"derivamos|elevad\w*|elevamos|averigu\w*|revisando|verificando|gestionando|coordinando|"
+    r"avisamos|les\s+aviso|les\s+avisamos|cuando\s+(?:tengamos|sepamos|nos\s+(?:respond|confirm)\w*)|"
+    r"en\s+cuanto|apenas|proveedor\w*|tercero\w*|sector|[aá]rea|estamos\s+viendo|lo\s+vemos|"
+    r"pendiente\w*|todav[ií]a\s+no\s+(?:tenemos|sabemos|nos))\b", re.IGNORECASE)
+
+
+def _respuesta_del_cliente(fu, tecs, humanos):
+    """Lo que escribió el CLIENTE después del último comentario de un técnico PERSONA o de un mensaje
+    PÚBLICO de ITHOS. Las notas INTERNAS de ITHOS no cuentan como respuesta nuestra: el cliente no
+    las ve, y no pueden esconder lo que dijo (en el #864 y el #884 la nota de «nadie le contestó»
+    quedó después de su respuesta)."""
+    base = max([int(f.get("id") or 0) for f in fu
+                if int(f.get("users_id") or 0) in humanos
+                or (int(f.get("users_id") or 0) in tecs and not int(f.get("is_private") or 0))]
+               + [0])
+    return [f for f in fu if int(f.get("id") or 0) > base
+            and int(f.get("users_id") or 0) not in tecs]
+
+
+def _espera_cliente_marcada(fu, desde_id):
+    """True si ITHOS ya registró (nota interna) que el cliente lo está gestionando de su lado, DESPUÉS
+    del mensaje `desde_id`. Se lee del propio GLPI: así un reinicio no lo vuelve a pasar a En curso."""
+    return any(int(f.get("is_private") or 0) and int(f.get("id") or 0) > int(desde_id or 0)
+               and _MARCA_GESTIONA_CLIENTE in str(f.get("content", "")).lower() for f in fu)
+
 
 # Estado de una SOLUCIÓN en GLPI (CommonITILValidation): lo que hizo el cliente con ella.
 _SOL_ESPERANDO, _SOL_APROBADA, _SOL_RECHAZADA = 2, 3, 4
@@ -776,10 +806,44 @@ def gestionar_ciclo(cliente, triage, entidad, estado):
                         estado.pop(tid, None)
                         continue
 
+        # ============ ¿LO QUE CONTESTÓ DEJA LA PELOTA DE SU LADO? ============
+        # «Informamos a la gente de Meta, estamos esperando la respuesta y solución» (#884): el
+        # cliente contestó, pero el que tiene que mover es él (o un tercero de su lado). Antes el
+        # ciclo sólo veía QUE respondió: lo pasaba a En curso y a las dos horas le reclamaba al
+        # técnico que nadie le contestaba. Ahora queda EN ESPERA, con una nota interna que lo
+        # registra, y se retoma solo cuando el cliente vuelve a escribir.
+        # Mismos cuidados que «ya funciona»: filtro de texto barato antes de la IA, decide la IA,
+        # ante la duda no se toca (lo mira un técnico), y una respuesta ya evaluada no se vuelve a
+        # mandar a la IA. Va DESPUÉS de «ya funciona»: si dice que funciona, se cierra.
+        if status in (1, 2, 4) and not espera_conf:
+            resp = _respuesta_del_cliente(fu, tecs, humanos)
+            if resp:
+                id_cli = int(resp[-1].get("id") or 0)
+                dicho = " ".join(_texto_plano(f.get("content")) for f in resp)
+                if (not _espera_cliente_marcada(fu, id_cli)
+                        and int(st.get("gestiona_vista", 0)) != id_cli
+                        and _RE_GESTIONA.search(dicho)):
+                    gestiona = triage.cliente_gestiona(dicho)
+                    if gestiona is None:
+                        continue                  # la IA no está: se reintenta en la próxima vuelta
+                    st["gestiona_vista"] = id_cli
+                    if gestiona:
+                        quien = _nombre_usuario(cliente, resp[-1].get("users_id"), cfg)
+                        if triage.esperar_al_cliente(t["id"], dicho):
+                            anunciar(t["id"],
+                                     f"El cliente {quien} respondió el ticket número {t['id']}: lo "
+                                     "está gestionando de su lado. Queda en espera.",
+                                     f"⏳ *Ticket #{t['id']}* — {quien} respondió que lo están "
+                                     f"gestionando de su lado:\n_{dicho[:300]}_\nQueda EN ESPERA.")
+                        estado.pop(tid, None)
+                        continue
+
         if status == 4:                       # EN ESPERA de un DATO o de coordinar algo
             # (la espera de la CONFIRMACIÓN se resolvió más arriba, sin mirar el estado)
             respuesta = _respondio_a(fu, lambda f: _es_pedido_al_cliente(f, tecs), tecs)
-            if respuesta:                      # el cliente respondió
+            if respuesta and _espera_cliente_marcada(fu, int(respuesta.get("id") or 0)):
+                pass                           # respondió que lo gestiona de su lado (#884): sigue
+            elif respuesta:                    # el cliente respondió
                 autor = _nombre_usuario(cliente, respuesta.get("users_id"), cfg)
                 dijo = _texto_plano(respuesta.get("content"))
                 # FUERA DE HORARIO: no se pasa a EN CURSO. Si se pasara, el SLA correría toda la

@@ -33,6 +33,11 @@ _MARCA_ESPERA_CLIENTE = "a la espera de su respuesta"
 # sin ella se perderían los recordatorios por día hábil y, tras un reinicio, el pedido del mismo
 # comentario se volvería a procesar.
 _MARCA_PEDIDO_TECNICO = "queda a la espera de lo que pidió el técnico"
+# El CLIENTE contestó, pero lo que dijo deja la pelota de SU lado: lo está gestionando él, alguien de
+# su organización o un tercero («informamos a la gente de Meta, estamos esperando la respuesta»,
+# #884). Nota INTERNA: registra que el ticket sigue En espera a propósito, para que el ciclo no lo
+# vuelva a pasar a En curso por esa misma respuesta (ni tras un reinicio).
+_MARCA_GESTIONA_CLIENTE = "el cliente lo está gestionando de su lado"
 _MARCA_PROCEDIMIENTO = "documentá paso a paso"   # nota interna que pide el procedimiento
 _MARCA_RECORDATORIO_ESPERA = "le recordamos que su ticket está a la espera"
 _MARCA_ESCALADA_ESPERA = "sigue sin respuesta del cliente"

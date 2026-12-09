@@ -50,7 +50,7 @@ from equipo import (RESPONSABLES, NOMBRES, ITHOS_ID, TECNICOS,            # noqa
                     TECNICOS_HUMANOS, ids_humanos, ids_tecnicos,
                     _asignados_humanos, _nombres_por_id)
 from textos_ticket import (_MARCA_ESPERA_CLIENTE, _MARCA_SIN_ATENDER,     # noqa: E402,F401
-                           _MARCA_PEDIDO_TECNICO,
+                           _MARCA_PEDIDO_TECNICO, _MARCA_GESTIONA_CLIENTE,
                            _CIERRE_ESPERA, _DIAS_HABILES_ESCALADA, _HORAS_SIN_ATENDER,
                            _RE_DESPEDIDA_ESPERA, _RE_FIRMA_FINAL, _ALCANCE_TXT,
                            _NOTA_PEDIR_PROCEDIMIENTO, _nota_alcance, _nota_interna_horario,
@@ -931,6 +931,52 @@ class Triage:
             return _si_o_no(r, "pide_confirmacion")
         except Exception:  # noqa: BLE001
             return None
+
+    def cliente_gestiona(self, texto):
+        """¿Lo que contestó el CLIENTE deja la pelota de SU lado? True/False, o None si la IA no está.
+
+        Caso real (#884): el técnico le pidió algo, el cliente contestó «informamos a la gente de Meta,
+        estamos esperando la respuesta y solución», y el ciclo sólo vio QUE respondió: pasó el ticket a
+        En curso y a las dos horas le reclamó al técnico que nadie contestaba. Pero lo que dijo es que
+        lo están resolviendo ellos con un tercero: el que tiene que mover es el cliente."""
+        try:
+            r = self.ia.chat(
+                "Un CLIENTE respondió en su ticket de soporte. Decidí si su respuesta deja la PELOTA DE "
+                "SU LADO: él, alguien de su organización o un tercero (un proveedor, otra área, otra "
+                "empresa) tiene que hacer, averiguar o responder algo, o están esperando a alguien, "
+                "ANTES de que el equipo de soporte pueda avanzar. Eso es espera=true.\n"
+                "espera=false si da el dato o la confirmación que se le pidió, si pregunta algo, si "
+                "pide que soporte haga algo, si reclama, si dice que el problema sigue o si confirma "
+                "que ya funciona.\n"
+                "OJO con «estamos esperando»: importa A QUIÉN esperan. Si esperan que SOPORTE haga "
+                "algo («esperamos que lo den de alta», «esperamos su solución») la pelota es de "
+                "soporte: false. Sólo es true si esperan a alguien de SU lado o a un tercero "
+                "(«informamos a la gente de Meta y esperamos su respuesta»).\n"
+                "ANTE LA DUDA, false: es mejor que lo mire un técnico. "
+                "Respondé SOLO JSON: {\"espera\": true|false}.",
+                texto, json_out=True)
+            return _si_o_no(r, "espera")
+        except Exception:  # noqa: BLE001
+            return None
+
+    def esperar_al_cliente(self, tid, dijo=""):
+        """El cliente contestó, pero la pelota sigue de SU lado (`cliente_gestiona`): el ticket queda
+        EN ESPERA (el SLA no corre) con una NOTA INTERNA que lo registra. ITHOS no le escribe nada
+        al cliente: ya dijo que lo está gestionando. Cuando vuelva a escribir, el ciclo lo retoma."""
+        cita = f" Respondió: «{dijo.strip()[:200]}»." if dijo else ""
+        self.nota_interna(
+            tid, f"Nota interna (el cliente no la ve): {_MARCA_GESTIONA_CLIENTE}.{cita} Lo dejé En "
+                 "espera, así el SLA no corre mientras lo resuelve; cuando vuelva a escribir, se "
+                 "retoma solo.")
+        try:
+            self.cli.abrir()
+            self.cli.request(f"/Ticket/{tid}", "PUT", {"input": {"status": 4}})
+            return True
+        except Exception as e:  # noqa: BLE001
+            log.warning("Triage #%s: no pude dejarlo En espera del cliente: %s", tid, str(e)[:120])
+            return False
+        finally:
+            self.cli.cerrar()
 
     def poner_en_espera_pedido(self, tid):
         """El técnico le pidió algo al cliente -> el ticket pasa a EN ESPERA (status 4) y el SLA se

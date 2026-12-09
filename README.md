@@ -429,6 +429,11 @@ funcionando»), eso es la confirmación del cierre: el ticket **se cierra** y el
 **se queda con él** (#864). Mismos cuidados que la baja, y dos más: tiene que haber trabajado un técnico
 antes, y si además **pregunta o pide otra cosa** no se cierra.
 
+Si **el cliente contesta, pero la pelota sigue de su lado** («informamos a la gente de Meta, estamos
+esperando la respuesta», #884), el ticket queda **En espera** con una nota interna y un aviso en el grupo,
+y se retoma solo cuando vuelve a escribir. Importa a quién esperan: «esperamos que lo den de alta» es
+esperar a soporte, y ahí la pelota es nuestra. Decide la IA y ante la duda no se toca.
+
 **Lo que escribe ITH va a la derecha** de la línea de tiempo, como ITHOS. GLPI guarda el lado al crear el
 comentario —a la derecha sólo si el autor está asignado— y el equipo es observador de los tickets a
 propósito, para poder tomar cualquier caso. Lo que quedaba del lado del cliente, ITHOS lo pasa a la

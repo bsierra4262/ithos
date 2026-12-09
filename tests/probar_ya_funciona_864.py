@@ -255,6 +255,59 @@ ok(not correr_cerrado([TECNICA, APROBO, CIERRE_ITHOS], 3, {}),
 ok(not correr_cerrado([TECNICA, dict(APROBO, content="Gracias")], 3, {}),
    "un cierre que no vino del botón Aprobar no se anuncia como aprobación")
 
+print("\n=== 9 · Contestó, pero la pelota sigue de SU lado: queda En espera (#884) ===")
+DIJO_884 = ("Buen día, informamos a la gente de meta sobre esta situación, estamos esperando la "
+            "respuesta y solución")
+RESP_884 = dict(RESPUESTA, id=40, content=DIJO_884, date_creation="2026-12-09 09:34:00")
+SIN_ATENDER_884 = dict(NOTA_SIN_ATENDER, id=41, date_creation="2026-12-09 11:35:00")
+
+
+class _TriGestiona(_Tri):
+    def __init__(self, ia=True):
+        super().__init__(False)                   # «ya funciona»: no
+        self.gestiona = ia
+
+    def cliente_gestiona(self, texto): self.hecho.append(("ia_gestiona", texto)); return self.gestiona
+    def esperar_al_cliente(self, tid, dijo=""): self.hecho.append(("espera_cliente", tid)); return True
+
+
+def correr_g(fu, ia=True, status=4, est=None):
+    tri = _TriGestiona(ia)
+    orig = CI.G.de_entidad
+    CI.G.de_entidad = lambda tks, ent: tks
+    try:
+        an = CI.gestionar_ciclo(_Cli(fu, status), tri, 0, {} if est is None else est)
+    finally:
+        CI.G.de_entidad = orig
+    return [h[0] for h in tri.hecho], an
+
+
+ok(bool(CI._RE_GESTIONA.search(DIJO_884)), "el filtro reconoce el texto real del #884")
+ok(not CI._RE_GESTIONA.search("El legajo es 00451"), "y no gasta IA en un dato suelto")
+tipos, an = correr_g([TECNICA, NOTA_ESPERA, RECORDATORIO, RESP_884], status=4)
+ok("ia_gestiona" in tipos and "espera_cliente" in tipos,
+   "En espera + contesta que lo gestionan ellos: sigue En espera, con su nota interna")
+ok("en_curso" not in tipos and "sin_atender" not in tipos,
+   "no pasa a En curso ni se le reclama al técnico")
+ok(any("gestionando de su lado" in a["wa"] for a in an), "se avisa en el grupo, citando lo que dijo")
+tipos, _ = correr_g([TECNICA, NOTA_ESPERA, RECORDATORIO, RESP_884, SIN_ATENDER_884], status=2)
+ok("espera_cliente" in tipos,
+   "ya En curso y con la nota de «nadie le contestó» DESPUÉS (estado real del #884): vuelve a En espera")
+MARCA = {"id": 42, "users_id": ITHOS, "is_private": 1,
+         "content": "Nota interna (el cliente no la ve): el cliente lo está gestionando de su lado."}
+tipos, _ = correr_g([TECNICA, NOTA_ESPERA, RECORDATORIO, RESP_884, MARCA], status=4)
+ok("ia_gestiona" not in tipos and "en_curso" not in tipos,
+   "con la nota ya puesta (p. ej. tras un reinicio): ni IA ni En curso, sigue esperando")
+VUELVE = dict(RESPUESTA, id=43, content="Ya nos respondieron, les paso el dato: el legajo es 00451")
+tipos, _ = correr_g([TECNICA, NOTA_ESPERA, RECORDATORIO, RESP_884, MARCA, VUELVE], ia=False, status=4)
+ok("en_curso" in tipos, "cuando el cliente vuelve a escribir con lo que faltaba, se retoma (En curso)")
+tipos, _ = correr_g([TECNICA, NOTA_ESPERA, RECORDATORIO, RESP_884], ia=False, status=4)
+ok("espera_cliente" not in tipos and "en_curso" in tipos,
+   "si la IA dice que no, sigue el camino de siempre (En curso)")
+tipos, _ = correr_g([TECNICA, NOTA_ESPERA, RECORDATORIO, RESP_884], ia=None, status=4)
+ok("espera_cliente" not in tipos and "en_curso" not in tipos,
+   "si la IA no contesta, no se toca nada y se reintenta")
+
 print()
 if FALLAS:
     print(f"FALLARON {len(FALLAS)}")

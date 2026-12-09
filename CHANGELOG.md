@@ -6,6 +6,15 @@ y el versionado, [SemVer](https://semver.org/lang/es/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **El cliente contestaba que lo estaba gestionando de su lado y el ticket pasaba a En curso** (#884):
+  «informamos a la gente de Meta, estamos esperando la respuesta y solución». A las dos horas ITHOS le
+  reclamaba al técnico que nadie le contestaba. Ahora, si lo que dice deja la pelota del lado del cliente
+  (él, su organización o un tercero), el ticket queda En espera con una nota interna y se retoma cuando
+  vuelve a escribir. Filtro de texto antes de la IA; ante la duda no se toca. Las notas internas de ITHOS
+  ya no esconden la respuesta del cliente. Test: `tests/probar_ya_funciona_864.py` §9.
+
 ### Added
 
 - **Ingreso con ITHub (sesión única de INTELLIHELP).** Con `ITHUB_CLIENT_ID` y `ITHUB_CLIENT_SECRET` en
