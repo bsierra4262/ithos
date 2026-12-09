@@ -39,8 +39,26 @@ def main():
     def estado_ticket(tid):
         return int(admin.request(f"/Ticket/{tid}").get("status", 0))
 
+    class _SoloEsteTicket:
+        """El cliente de GLPI que ve el ciclo de la prueba: igual al de verdad, pero la lista de
+        tickets trae SÓLO el que creó la prueba.
+
+        POR QUÉ (09-dic-2026). El ciclo corría sobre TODOS los tickets reales de SRT con el código
+        de la PC: cada corrida local podía dejar notas, recordatorios o cambiar estados en tickets
+        de verdad. Pasó: le puso la nota de «lo gestiona de su lado» al #884 y lo pasó a En espera,
+        y la versión de producción lo devolvió a En curso. Una prueba no toca lo que no creó."""
+
+        def __init__(self, real):
+            self._real = real
+
+        def tickets_recientes(self, n=40):
+            return [t for t in self._real.tickets_recientes(n) if int(t.get("id") or 0) == int(tid or 0)]
+
+        def __getattr__(self, nombre):
+            return getattr(self._real, nombre)
+
     def ciclo():
-        for a in T.gestionar_ciclo(admin, triage, 12, estado):
+        for a in T.gestionar_ciclo(_SoloEsteTicket(admin), triage, 12, estado):
             p(f"      [ITHOS avisa] {a.get('texto') or a.get('wa')}")
 
     # Las etapas que NO dieron lo esperado. Antes se imprimía "FALLA" y el guion terminaba con

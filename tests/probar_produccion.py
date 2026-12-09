@@ -67,6 +67,29 @@ async def main():
     triage = T.Triage(gl, cfg["ia"])            # IA con respaldo (Gemini -> Groq)
     stop = asyncio.Event()
 
+    # AISLADA (09-dic-2026): el vigilante de la prueba corre contra el GLPI REAL, con el código de
+    # la PC. Sin esto, mientras dura la prueba su ciclo actuaba sobre TODOS los tickets reales de
+    # SRT y su triage procesaba cualquier ticket real que entrara en ese rato (dos veces: el de
+    # producción y el de la prueba). Ahora el ciclo y el triage sólo ven el ticket que crea la prueba.
+    mio = {"tid": None}
+
+    class _SoloEsteTicket:
+        def __init__(self, real):
+            self._real = real
+
+        def tickets_recientes(self, n=40):
+            return [t for t in self._real.tickets_recientes(n)
+                    if int(t.get("id") or 0) == int(mio["tid"] or 0)]
+
+        def __getattr__(self, nombre):
+            return getattr(self._real, nombre)
+
+    _ciclo_real, _procesar_real = T.gestionar_ciclo, triage.procesar
+    T.gestionar_ciclo = lambda cliente, tri, ent, est: _ciclo_real(
+        _SoloEsteTicket(cliente), tri, ent, est)
+    triage.procesar = lambda t, *a, **k: (_procesar_real(t, *a, **k)
+                                          if int(t.get("id") or 0) == int(mio["tid"] or 0) else None)
+
     p("=" * 60)
     p("  PRUEBA DE PRODUCCIÓN — vigilante GLPI en vivo (INTELLIHELP)")
     p("=" * 60)
@@ -85,6 +108,7 @@ async def main():
     tid = cli.request("/Ticket", "POST", {"input": {
         "name": asunto, "content": desc, "entities_id": entidad,
         "urgency": 3, "impact": 3, "priority": 3}})["id"]
+    mio["tid"] = tid                               # desde acá, el vigilante sólo atiende este
     p(f"\n2) CLIENTE crea un ticket REAL en GLPI: #{tid}")
     p("   (el vigilante debería detectarlo, avisar, clasificar y componer WhatsApp)\n")
 

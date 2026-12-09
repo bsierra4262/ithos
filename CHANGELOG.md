@@ -14,6 +14,10 @@ y el versionado, [SemVer](https://semver.org/lang/es/).
   (él, su organización o un tercero), el ticket queda En espera con una nota interna y se retoma cuando
   vuelve a escribir. Filtro de texto antes de la IA; ante la duda no se toca. Las notas internas de ITHOS
   ya no esconden la respuesta del cliente. Test: `tests/probar_ya_funciona_864.py` §9.
+- **Las pruebas contra el GLPI real tocaban tickets reales**: `probar_ciclo.py` y `probar_produccion.py`
+  corrían el ciclo (y el vigilante, con su triage) sobre TODOS los tickets de SRT con el código de la PC.
+  Al correr la batería, el ciclo de la prueba le puso una nota al #884 y le cambió el estado. Ahora sólo
+  ven el ticket que crea la propia prueba. Test: `tests/probar_pruebas_aisladas.py`.
 
 ### Added
 
