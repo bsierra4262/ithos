@@ -540,7 +540,7 @@ ticket, con qué prioridad entra, en manos de quién y por qué se ajustó.
   la IA y ante la duda no se toca.
 - **Lo que escribe ITH va a la derecha**: GLPI decide de qué lado de la línea de tiempo va cada comentario
   cuando se crea, y lo guarda: a la derecha sólo si el autor está **asignado** en ese momento. El equipo
-  es observador de los tickets a propósito —si Laura o Lisandro no están, otro toma el caso—, así que lo
+  es observador de los tickets a propósito —si alguien de la mesa no está, otro toma el caso—, así que lo
   que comentaba alguien sin estar asignado quedaba del lado del cliente (#865). En cada vuelta ITHOS pasa
   a la derecha los comentarios del equipo que quedaron a la izquierda, sin notificar a nadie
   (`_disablenotif`). El 19-nov se corrigieron así los 52 que había.

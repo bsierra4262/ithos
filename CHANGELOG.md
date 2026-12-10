@@ -6,6 +6,12 @@ y el versionado, [SemVer](https://semver.org/lang/es/).
 
 ## [Unreleased]
 
+### Changed
+
+- **Lisandro Campos dejó la empresa (10-dic-2026).** Sale del equipo y de la mesa en la config (`tecnicos`, `reparto.mesa`): la mesa queda sólo con Laura; instalaciones sigue en Alejandro y el
+  escalamiento en Brian. En GLPI sus 26 tickets (todos cerrados) quedaron asignados a Laura y su usuario
+  está desactivado y en la papelera (recuperable).
+
 ### Fixed
 
 - **El cliente contestaba que lo estaba gestionando de su lado y el ticket pasaba a En curso** (#884):

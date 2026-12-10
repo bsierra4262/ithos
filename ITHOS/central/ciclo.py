@@ -581,7 +581,7 @@ def gestionar_ciclo(cliente, triage, entidad, estado):
 
         # LO QUE ESCRIBE ITH VA A LA DERECHA, como ITHOS. GLPI decide el lado al CREAR el comentario
         # y lo guarda: queda a la derecha sólo si el autor está ASIGNADO en ese momento. El equipo
-        # está de OBSERVADOR en los tickets a propósito (si Laura o Lisandro no están, otro toma el
+        # está de OBSERVADOR en los tickets a propósito (si alguien de la mesa no está, otro toma el
         # caso), así que el que comenta un ticket que no tiene asignado quedaba a la IZQUIERDA, del
         # lado del cliente — y como se guarda, no se acomoda aunque después se lo asigne (#865).
         izq = [int(f["id"]) for f in fu if int(f.get("users_id") or 0) in tecs
